@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>B級ニュース大賞</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#ecedf0;--ink:#1b1c20;--card:#fff;--hl:#ffd60a;--red:#d7263d;--mute:#6b6e78;--line:#c9cbd2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.6 "Noto Sans JP",system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:560px;margin:0 auto;padding:16px 14px 64px}
+h1{font:28px/1.2 "Dela Gothic One","Noto Sans JP",sans-serif;margin:8px 0 2px;background:linear-gradient(transparent 62%,var(--hl) 62%);display:inline-block}
+.sub{color:var(--mute);font-size:13px;margin:4px 0 14px}
+.phase{display:flex;gap:6px;margin:10px 0 14px;font-size:13px}
+.phase span{flex:1;text-align:center;padding:6px 0;border:2px solid var(--ink);font-weight:700;opacity:.35}
+.phase span.on{background:var(--ink);color:#fff;opacity:1}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:14px}
+.months button{padding:9px 0;border:2px solid var(--ink);background:var(--card);font:700 15px "Noto Sans JP",sans-serif;position:relative}
+.months button.on{background:var(--hl)}
+.months button i{position:absolute;top:-6px;right:-4px;width:12px;height:12px;border-radius:50%;background:var(--red);border:2px solid var(--paper)}
+h2{font:20px "Dela Gothic One","Noto Sans JP",sans-serif;margin:18px 0 8px}
+.box{background:var(--card);border:2px solid var(--ink);padding:12px;margin-bottom:12px}
+textarea,input[type=text]{width:100%;border:2px solid var(--ink);padding:10px;font:inherit;background:#fff;border-radius:0}
+textarea{min-height:84px;resize:vertical}
+.btn{border:2px solid var(--ink);background:var(--ink);color:#fff;padding:10px 16px;font:700 15px "Noto Sans JP",sans-serif;margin-top:8px;border-radius:0}
+.btn.ghost{background:#fff;color:var(--ink)}
+.btn.red{background:var(--red);border-color:var(--red)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.news{display:block;width:100%;text-align:left;background:var(--card);border:2px solid var(--ink);border-left:10px solid var(--ink);padding:12px;margin-bottom:8px;font:700 17px/1.45 "Noto Sans JP",sans-serif;color:var(--ink);border-radius:0}
+.news.mine{border-left-color:var(--hl);background:#fffbe0}
+.news.pick{border-left-color:var(--red);background:#fff0f2}
+.news small{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:4px}
+.badge{display:inline-block;background:var(--red);color:#fff;font-size:13px;padding:0 8px;margin-right:6px}
+.rank{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.rank b{font-family:"Dela Gothic One",sans-serif;font-size:18px;min-width:2em}
+.pt{font-weight:700;white-space:nowrap}
+.lose{background:var(--red);color:#fff;padding:0 6px;font-size:12px;margin-left:6px}
+details{margin-top:28px;font-size:13px;color:var(--mute)}
+code{background:#fff;padding:2px 5px;word-break:break-all}
+button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="app">読み込み中…</main>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getFirestore,doc,setDoc,getDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+
+// ▼ Firebaseコンソールの「ウェブアプリ」設定で表示される値に置き換える
+const firebaseConfig={
+  apiKey:"AIzaSyBrjv2JhvsqE25Do2vX_z07FQI4vHR5PHA",
+  authDomain:"tako1046.firebaseapp.com",
+  projectId:"tako1046",
+  storageBucket:"tako1046.firebasestorage.app",
+  messagingSenderId:"374824555526",
+  appId:"1:374824555526:web:15e72eeed9f30ae8c99f87",
+  measurementId:"G-JEV7H7TL85"
+};
+
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const S={uid:null,phase:"collect",entries:[],votes:[],names:{},myName:null,month:new Date().getMonth()+1,draft:{}};
+const PTS=[3,2,1],PH=[["collect","① キャッチコピーを書く"],["vote","② 投票する"],["result","③ 結果発表"]];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=document.getElementById("app");
+let unsubs=[];
+
+function listen(q,fn){unsubs.push(onSnapshot(q,s=>{fn(s);render()},e=>console.warn(e.code)))}
+function resub(){
+  unsubs.forEach(u=>u());unsubs=[];
+  S.votes=[];
+  if(S.phase==="vote")listen(query(collection(db,"votes"),where("uid","==",S.uid)),s=>S.votes=s.docs.map(d=>d.data()));
+  if(S.phase==="result"){
+    listen(collection(db,"votes"),s=>S.votes=s.docs.map(d=>d.data()));
+    listen(collection(db,"names"),s=>{S.names={};s.docs.forEach(d=>S.names[d.id]=d.data().name)});
+  }
+  listen(collection(db,"entries"),s=>S.entries=s.docs.map(d=>({id:d.id,...d.data()})));
+  listen(doc(db,"config","game"),s=>{
+    const p=s.exists()?s.data().phase:"collect";
+    if(p!==S.phase){S.phase=p;resub()}
+  });
+}
+
+onAuthStateChanged(auth,async u=>{
+  if(!u){signInAnonymously(auth).catch(e=>{$.textContent="接続できませんでした: "+e.code});return}
+  S.uid=u.uid;
+  const n=await getDoc(doc(db,"names",u.uid)).catch(()=>null);
+  S.myName=n&&n.exists()?n.data().name:null;
+  resub();render();
+});
+
+const mine=m=>S.entries.find(e=>e.id===S.uid+"_"+m);
+const myPicks=m=>(S.votes.find(v=>v.uid===S.uid&&v.month===m)||{}).picks||[];
+const ofMonth=m=>S.entries.filter(e=>e.month===m).sort((a,b)=>a.id<b.id?-1:1);
+
+function tally(){
+  const pt={};
+  S.votes.forEach(v=>(v.picks||[]).forEach((id,i)=>pt[id]=(pt[id]||0)+(PTS[i]||0)));
+  const tot={};
+  Object.keys(S.names).forEach(u=>tot[u]=0);
+  S.entries.forEach(e=>tot[e.uid]=(tot[e.uid]||0)+(pt[e.id]||0));
+  return {pt,tot};
+}
+
+function render(){
+  if(!S.uid)return;
+  if(document.activeElement&&document.activeElement.matches("textarea,input"))return;
+  let h=`<h1>B級ニュース大賞</h1><p class="sub">今年いちばん話したいネタを、見出しにして出そう</p>`;
+  h+=`<div class="phase">${PH.map(([k,l])=>`<span class="${k===S.phase?"on":""}">${l}</span>`).join("")}</div>`;
+  if(!S.myName){
+    h+=`<div class="box"><b>あなたの名前</b><p class="sub">結果発表まで、ほかの人には見えません。</p><input type="text" id="nm" maxlength="20" placeholder="例: たろう"><button class="btn" data-a="name">この名前で始める</button></div>`;
+  }else{
+    h+=`<div class="months">${[...Array(12)].map((_,i)=>`<button data-a="month" data-m="${i+1}" class="${S.month===i+1?"on":""}">${i+1}月${S.phase==="collect"&&mine(i+1)?"<i></i>":""}</button>`).join("")}</div>`;
+    h+=S.phase==="collect"?viewCollect():S.phase==="vote"?viewVote():viewResult();
+  }
+  h+=`<details><summary>幹事用</summary><p>あなたのID: <code>${esc(S.uid)}</code></p><div class="row"><button class="btn ghost" data-a="phase" data-p="collect">① 募集中にする</button><button class="btn ghost" data-a="phase" data-p="vote">② 投票を開始</button><button class="btn red" data-a="phase" data-p="result">③ 結果を発表</button></div></details>`;
+  $.innerHTML=h;
+}
+
+function viewCollect(){
+  const m=S.month,me=mine(m),list=ofMonth(m),val=S.draft[m]??(me?me.catch:"");
+  return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。何があったか気になる見出しにしてみよう。</p>
+  <textarea id="cc" maxlength="60" data-m="${m}" placeholder="例: 深夜のコンビニで元上司と目が合った">${esc(val)}</textarea>
+  <div class="row"><button class="btn" data-a="save">${me?"書き直す":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
+  <h2>${m}月の見出し(${list.length}本)</h2>
+  ${list.length?list.map(e=>`<div class="news ${e.uid===S.uid?"mine":""}">${e.uid===S.uid?'<span class="badge">自分</span>':""}${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ誰も出していません。一番乗りになろう。</p>'}
+  <p class="sub">全体で ${S.entries.length} 本 集まっています。</p>`;
+}
+
+function viewVote(){
+  const m=S.month,picks=myPicks(m),list=ofMonth(m);
+  return `<h2>${m}月: 面白そうな順に最大3本</h2><p class="sub">タップした順に 1位(3点)・2位(2点)・3位(1点)。もう一度タップで外せます。自分の見出しには入れられません。</p>
+  ${list.length?list.map(e=>{const i=picks.indexOf(e.id),own=e.uid===S.uid;
+    return `<button class="news ${i>=0?"pick":""} ${own?"mine":""}" data-a="pick" data-id="${e.id}" ${own?"disabled":""}>${i>=0?`<span class="badge">${i+1}位</span>`:""}${esc(e.catch)}${own?"<small>あなたの見出し</small>":""}</button>`}).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+}
+
+function viewResult(){
+  const {pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(pt[b.id]||0)-(pt[a.id]||0));
+  const ppl=Object.entries(tot).sort((a,b)=>b[1]-a[1]),min=ppl.length?ppl[ppl.length-1][1]:0;
+  return `<h2>年間ランキング</h2><div class="box">${ppl.map(([u,p],i)=>`<div class="rank"><span><b>${i+1}</b>${esc(S.names[u]||"???")}${p===min&&ppl.length>1?'<span class="lose">罰ゲーム</span>':""}</span><span class="pt">${p}点</span></div>`).join("")||"データなし"}</div>
+  <h2>${m}月の結果</h2>${list.length?list.map((e,i)=>`<div class="news ${i===0&&(pt[e.id]||0)>0?"pick":""}"><span class="badge">${pt[e.id]||0}点</span>${esc(e.catch)}<small>${esc(S.names[e.uid]||"???")} さん</small></div>`).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+}
+
+document.addEventListener("input",e=>{if(e.target.id==="cc")S.draft[e.target.dataset.m]=e.target.value});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("[data-a]");if(!b)return;
+  const a=b.dataset.a,m=S.month;
+  try{
+    if(a==="month"){S.month=+b.dataset.m;render();return}
+    if(a==="name"){const v=document.getElementById("nm").value.trim();if(!v)return;
+      await setDoc(doc(db,"names",S.uid),{name:v});S.myName=v;render();return}
+    if(a==="save"){const v=document.getElementById("cc").value.trim();if(!v)return alert("見出しを入力してください");
+      await setDoc(doc(db,"entries",S.uid+"_"+m),{uid:S.uid,month:m,catch:v,createdAt:serverTimestamp()});delete S.draft[m]}
+    if(a==="del"){await deleteDoc(doc(db,"entries",S.uid+"_"+m));delete S.draft[m]}
+    if(a==="pick"){let p=[...myPicks(m)];const id=b.dataset.id;
+      if(p.includes(id))p=p.filter(x=>x!==id);else if(p.length<3)p.push(id);else return alert("選べるのは3本までです。先に1本外してください");
+      await setDoc(doc(db,"votes",S.uid+"_"+m),{uid:S.uid,month:m,picks:p});
+      S.votes=S.votes.filter(v=>!(v.uid===S.uid&&v.month===m)).concat({uid:S.uid,month:m,picks:p});render()}
+    if(a==="phase"){await setDoc(doc(db,"config","game"),{phase:b.dataset.p})}
+  }catch(err){
+    alert(err.code==="permission-denied"?"今はこの操作ができません(フェーズや幹事の設定を確認)":"エラー: "+err.message);
+  }
+});
+</script>
+</body>
+</html>
