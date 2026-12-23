@@ -107,7 +107,7 @@ function tally(){
 function render(){
   if(!S.uid)return;
   if(document.activeElement&&document.activeElement.matches("textarea,input"))return;
-  let h=`<h1>B級ニュース大賞</h1><p class="sub">今年いちばん話したいネタを、見出しにして出そう</p>`;
+  let h=`<h1>B級ニュース大賞</h1><p class="sub">さあ、内容が気になるキャッチコピーをつけるのじゃ</p>`;
   h+=`<div class="phase">${PH.map(([k,l])=>`<span class="${k===S.phase?"on":""}">${l}</span>`).join("")}</div>`;
   if(!S.myName){
     h+=`<div class="box"><b>あなたの名前</b><p class="sub">結果発表まで、ほかの人には見えません。</p><input type="text" id="nm" maxlength="20" placeholder="例: たろう"><button class="btn" data-a="name">この名前で始める</button></div>`;
@@ -121,9 +121,9 @@ function render(){
 
 function viewCollect(){
   const m=S.month,me=mine(m),list=ofMonth(m),val=S.draft[m]??(me?me.catch:"");
-  return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。何があったか気になる見出しにしてみよう。</p>
+  return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。お前のキャッチコピーを見せてみよ</p>
   <textarea id="cc" maxlength="60" data-m="${m}" placeholder="例: 深夜のコンビニで元上司と目が合った">${esc(val)}</textarea>
-  <div class="row"><button class="btn" data-a="save">${me?"書き直す":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
+  <div class="row"><button class="btn" data-a="save">${me?"この見出しで再提出する":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
   <h2>${m}月の見出し(${list.length}本)</h2>
   ${list.length?list.map(e=>`<div class="news ${e.uid===S.uid?"mine":""}">${e.uid===S.uid?'<span class="badge">自分</span>':""}${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ誰も出していません。一番乗りになろう。</p>'}
   <p class="sub">全体で ${S.entries.length} 本 集まっています。</p>`;
