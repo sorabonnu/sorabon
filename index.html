@@ -103,55 +103,26 @@ const mine=m=>S.entries.find(e=>e.id===S.uid+"_"+m);
 const myPicks=m=>(S.votes.find(v=>v.uid===S.uid&&v.month===m)||{}).picks||[];
 const ofMonth=m=>S.entries.filter(e=>e.month===m).sort((a,b)=>a.id<b.id?-1:1);
 
+// 同点は同じ順位(1位が2人なら次は3位)
+const rankOf=(v,all)=>1+all.filter(x=>x>v).length;
 function tally(){
-  const pt={};
-  S.votes.forEach(v=>(v.picks||[]).forEach((id,i)=>pt[id]=(pt[id]||0)+(PTS[i]||0)));
-  const tot={};
+  const votes={},pt={},tot={};
+  S.votes.forEach(v=>(v.picks||[]).forEach((id,i)=>votes[id]=(votes[id]||0)+(PTS[i]||0)));
   S.votes.forEach(v=>{if((v.picks||[]).length)tot[v.uid]=0});
-  S.entries.forEach(e=>tot[e.uid]=(tot[e.uid]||0)+(pt[e.id]||0));
-  return {pt,tot};
-}
-
-function render(){
-  if(document.activeElement&&document.activeElement.matches("textarea,input"))return;
-  let h=`<h1>B級ニュース大賞</h1><p class="sub">さあ、内容が気になるキャッチコピーをつけるのじゃ</p>`;
-  h+=`<div class="phase">${PH.map(([k,l])=>`<span class="${k===S.phase?"on":""}">${l}</span>`).join("")}</div>`;
-  if(!S.uid){
-    h+=`<div class="box"><b>あなたの名前</b><p><select id="nm" style="font-size:16px;padding:10px;width:100%"><option value="">選んでください</option>${MEMBERS.map((n,i)=>`<option value="${i}">${n}</option>`).join("")}</select></p>
-    <input type="password" id="pw" placeholder="パスワード(6文字以上)">
-    <div class="row"><button class="btn" data-a="login">ログイン</button><button class="btn ghost" data-a="signup">はじめて(このパスワードで登録)</button></div></div>`;
-    $.innerHTML=h;return;
-  }else{
-    h+=`<div class="months">${[...Array(12)].map((_,i)=>`<button data-a="month" data-m="${i+1}" class="${S.month===i+1?"on":""}">${i+1}月${S.phase==="collect"&&mine(i+1)?"<i></i>":""}</button>`).join("")}</div>`;
-    h+=S.phase==="collect"?viewCollect():S.phase==="vote"?viewVote():viewResult();
+  Object.keys(S.names).forEach(u=>tot[u]=0);
+  for(let m=1;m<=12;m++){
+    const list=ofMonth(m),all=list.map(e=>votes[e.id]||0);
+    list.forEach(e=>{const v=votes[e.id]||0;pt[e.id]=v?(PTS[rankOf(v,all)-1]||0):0});
   }
-  h+=`<p class="sub">${esc(S.myName)} でログイン中 <button class="btn ghost" data-a="logout">ログアウト</button></p>`;
-  h+=`<details><summary>幹事用</summary><p>あなたのID: <code>${esc(S.uid)}</code></p><div class="row"><button class="btn ghost" data-a="phase" data-p="collect">① 募集中にする</button><button class="btn ghost" data-a="phase" data-p="vote">② 投票を開始</button><button class="btn red" data-a="phase" data-p="result">③ 結果を発表</button></div></details>`;
-  $.innerHTML=h;
-}
-
-function viewCollect(){
-  const m=S.month,me=mine(m),list=ofMonth(m),val=S.draft[m]??(me?me.catch:"");
-  return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。お前のキャッチコピーを見せてみよ</p>
-  <textarea id="cc" maxlength="60" data-m="${m}" placeholder="例: 深夜のコンビニで元上司と目が合った">${esc(val)}</textarea>
-  <div class="row"><button class="btn" data-a="save">${me?"この見出しで再提出する":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
-  <h2>${m}月の見出し(${list.length}本)</h2>
-  ${list.length?list.map(e=>`<div class="news ${e.uid===S.uid?"mine":""}">${e.uid===S.uid?'<span class="badge">自分</span>':""}${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ誰も出していません。一番乗りになろう。</p>'}
-  <p class="sub">全体で ${S.entries.length} 本 集まっています。</p>`;
-}
-
-function viewVote(){
-  const m=S.month,picks=myPicks(m),list=ofMonth(m);
-  return `<h2>${m}月: 面白そうな順に最大3本</h2><p class="sub">タップした順に 1位(3点)・2位(2点)・3位(1点)。もう一度タップで外せます。自分の見出しには入れられません。</p>
-  ${list.length?list.map(e=>{const i=picks.indexOf(e.id),own=e.uid===S.uid;
-    return `<button class="news ${i>=0?"pick":""} ${own?"mine":""}" data-a="pick" data-id="${e.id}" ${own?"disabled":""}>${i>=0?`<span class="badge">${i+1}位</span>`:""}${esc(e.catch)}${own?"<small>あなたの見出し</small>":""}</button>`}).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+  S.entries.forEach(e=>tot[e.uid]=(tot[e.uid]||0)+(pt[e.id]||0));
+  return {votes,pt,tot};
 }
 
 function viewResult(){
-  const {pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(pt[b.id]||0)-(pt[a.id]||0));
-  const ppl=Object.entries(tot).sort((a,b)=>b[1]-a[1]),min=ppl.length?ppl[ppl.length-1][1]:0;
-  return `<h2>年間ランキング</h2><div class="box">${ppl.map(([u,p],i)=>`<div class="rank"><span><b>${i+1}</b>${esc(S.names[u]||"???")}${p===min&&ppl.length>1?'<span class="lose">罰ゲーム</span>':""}</span><span class="pt">${p}点</span></div>`).join("")||"データなし"}</div>
-  <h2>${m}月の結果</h2>${list.length?list.map((e,i)=>`<div class="news ${i===0&&(pt[e.id]||0)>0?"pick":""}"><span class="badge">${pt[e.id]||0}点</span>${esc(e.catch)}<small>${esc(S.names[e.uid]||"???")} さん</small></div>`).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+  const {votes,pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(votes[b.id]||0)-(votes[a.id]||0));
+  const ppl=Object.entries(tot).sort((a,b)=>b[1]-a[1]),all=ppl.map(x=>x[1]),line=ppl.length>2?all[all.length-2]:-1;
+  return `<h2>年間ランキング</h2><div class="box">${ppl.map(([u,p],i)=>`<div class="rank"><span><b>${rankOf(p,all)}</b>${esc(S.names[u]||"???")}${p<=line?'<span class="lose">罰ゲーム</span>':""}</span><span class="pt">${p}点</span></div>`).join("")||"データなし"}</div>
+  <h2>${m}月の結果</h2>${list.length?list.map((e,i)=>`<div class="news ${pt[e.id]?"pick":""}"><span class="badge">+${pt[e.id]||0}点</span>${esc(e.catch)}<small>${esc(S.names[e.uid]||"???")} さん(得票 ${votes[e.id]||0})</small></div>`).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
 }
 
 document.addEventListener("input",e=>{if(e.target.id==="cc")S.draft[e.target.dataset.m]=e.target.value});
