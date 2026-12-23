@@ -46,7 +46,7 @@ button:focus-visible,textarea:focus-visible,input:focus-visible{outline:3px soli
 <main id="app">読み込み中…</main>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-import {getAuth,signInAnonymously,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
+import {getAuth,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {getFirestore,doc,setDoc,getDoc,deleteDoc,collection,query,where,onSnapshot,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
 // ▼ Firebaseコンソールの「ウェブアプリ」設定で表示される値に置き換える
@@ -62,6 +62,8 @@ const firebaseConfig={
 
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const S={uid:null,phase:"collect",entries:[],votes:[],names:{},myName:null,month:new Date().getMonth()+1,draft:{}};
+const MEMBERS=["みやたこ","かんじ","そらぼんぬ","わかつき","いむた","音ちゃん","ゆりな","ほのす","あずみん","べーやん"];
+const mail=i=>`m${i}@sorabon.example`;
 const PTS=[3,2,1],PH=[["collect","① キャッチコピーを書く"],["vote","② 投票する"],["result","③ 結果発表"]];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=document.getElementById("app");
@@ -84,10 +86,15 @@ function resub(){
 }
 
 onAuthStateChanged(auth,async u=>{
-  if(!u){signInAnonymously(auth).catch(e=>{$.textContent="接続できませんでした: "+e.code});return}
-  S.uid=u.uid;
-  const n=await getDoc(doc(db,"names",u.uid)).catch(()=>null);
-  S.myName=n&&n.exists()?n.data().name:null;
+  const i=u?MEMBERS.findIndex((_,i)=>mail(i)===u.email):-1;
+  if(i<0){
+    if(u){signOut(auth);return}
+    unsubs.forEach(f=>f());unsubs=[];
+    Object.assign(S,{uid:null,myName:null,entries:[],votes:[],names:{},draft:{},phase:"collect"});
+    render();return;
+  }
+  S.uid=u.uid;S.myName=MEMBERS[i];
+  await setDoc(doc(db,"names",u.uid),{name:S.myName}).catch(e=>console.warn(e.code));
   resub();render();
 });
 
@@ -99,22 +106,25 @@ function tally(){
   const pt={};
   S.votes.forEach(v=>(v.picks||[]).forEach((id,i)=>pt[id]=(pt[id]||0)+(PTS[i]||0)));
   const tot={};
-  Object.keys(S.names).forEach(u=>tot[u]=0);
+  S.votes.forEach(v=>{if((v.picks||[]).length)tot[v.uid]=0});
   S.entries.forEach(e=>tot[e.uid]=(tot[e.uid]||0)+(pt[e.id]||0));
   return {pt,tot};
 }
 
 function render(){
-  if(!S.uid)return;
   if(document.activeElement&&document.activeElement.matches("textarea,input"))return;
   let h=`<h1>B級ニュース大賞</h1><p class="sub">さあ、内容が気になるキャッチコピーをつけるのじゃ</p>`;
   h+=`<div class="phase">${PH.map(([k,l])=>`<span class="${k===S.phase?"on":""}">${l}</span>`).join("")}</div>`;
-  if(!S.myName){
-    h+=`<div class="box"><b>あなたの名前</b><p class="sub">結果発表まで、ほかの人には見えません。</p><input type="text" id="nm" maxlength="20" placeholder="例: たろう"><button class="btn" data-a="name">この名前で始める</button></div>`;
+  if(!S.uid){
+    h+=`<div class="box"><b>あなたの名前</b><p><select id="nm" style="font-size:16px;padding:10px;width:100%"><option value="">選んでください</option>${MEMBERS.map((n,i)=>`<option value="${i}">${n}</option>`).join("")}</select></p>
+    <input type="password" id="pw" placeholder="パスワード(6文字以上)">
+    <div class="row"><button class="btn" data-a="login">ログイン</button><button class="btn ghost" data-a="signup">はじめて(このパスワードで登録)</button></div></div>`;
+    $.innerHTML=h;return;
   }else{
     h+=`<div class="months">${[...Array(12)].map((_,i)=>`<button data-a="month" data-m="${i+1}" class="${S.month===i+1?"on":""}">${i+1}月${S.phase==="collect"&&mine(i+1)?"<i></i>":""}</button>`).join("")}</div>`;
     h+=S.phase==="collect"?viewCollect():S.phase==="vote"?viewVote():viewResult();
   }
+  h+=`<p class="sub">${esc(S.myName)} でログイン中 <button class="btn ghost" data-a="logout">ログアウト</button></p>`;
   h+=`<details><summary>幹事用</summary><p>あなたのID: <code>${esc(S.uid)}</code></p><div class="row"><button class="btn ghost" data-a="phase" data-p="collect">① 募集中にする</button><button class="btn ghost" data-a="phase" data-p="vote">② 投票を開始</button><button class="btn red" data-a="phase" data-p="result">③ 結果を発表</button></div></details>`;
   $.innerHTML=h;
 }
@@ -149,8 +159,13 @@ document.addEventListener("click",async e=>{
   const a=b.dataset.a,m=S.month;
   try{
     if(a==="month"){S.month=+b.dataset.m;render();return}
-    if(a==="name"){const v=document.getElementById("nm").value.trim();if(!v)return;
-      await setDoc(doc(db,"names",S.uid),{name:v});S.myName=v;render();return}
+    if(a==="login"||a==="signup"){
+      const i=document.getElementById("nm").value,pw=document.getElementById("pw").value;
+      if(i===""||pw.length<6)return alert("名前を選んで、6文字以上のパスワードを入れてください");
+      if(a==="signup"&&!confirm(MEMBERS[i]+" で登録します。本人で間違いないですか?"))return;
+      document.activeElement.blur();
+      await (a==="login"?signInWithEmailAndPassword:createUserWithEmailAndPassword)(auth,mail(i),pw);return}
+    if(a==="logout"){await signOut(auth);return}
     if(a==="save"){const v=document.getElementById("cc").value.trim();if(!v)return alert("見出しを入力してください");
       await setDoc(doc(db,"entries",S.uid+"_"+m),{uid:S.uid,month:m,catch:v,createdAt:serverTimestamp()});delete S.draft[m]}
     if(a==="del"){await deleteDoc(doc(db,"entries",S.uid+"_"+m));delete S.draft[m]}
@@ -160,7 +175,7 @@ document.addEventListener("click",async e=>{
       S.votes=S.votes.filter(v=>!(v.uid===S.uid&&v.month===m)).concat({uid:S.uid,month:m,picks:p});render()}
     if(a==="phase"){await setDoc(doc(db,"config","game"),{phase:b.dataset.p})}
   }catch(err){
-    alert(err.code==="permission-denied"?"今はこの操作ができません(フェーズや幹事の設定を確認)":"エラー: "+err.message);
+    alert(err.code==="auth/email-already-in-use"?"この名前は登録済みです。「ログイン」を押してください":err.code==="auth/invalid-credential"?"パスワードが違うか、まだ登録していません":err.code==="permission-denied"?"今はこの操作ができません(フェーズや幹事の設定を確認)":"エラー: "+err.message);
   }
 });
 </script>
