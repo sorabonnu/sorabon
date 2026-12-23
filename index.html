@@ -118,6 +118,41 @@ function tally(){
   return {votes,pt,tot};
 }
 
+function render(){
+  if(document.activeElement&&document.activeElement.matches("textarea,input"))return;
+  let h=`<h1>B級ニュース大賞</h1><p class="sub">さあ、内容が気になるキャッチコピーをつけるのじゃ</p>`;
+  h+=`<div class="phase">${PH.map(([k,l])=>`<span class="${k===S.phase?"on":""}">${l}</span>`).join("")}</div>`;
+  if(!S.uid){
+    h+=`<div class="box"><b>あなたの名前</b><p><select id="nm" style="font-size:16px;padding:10px;width:100%"><option value="">選んでください</option>${MEMBERS.map((n,i)=>`<option value="${i}">${n}</option>`).join("")}</select></p>
+    <input type="password" id="pw" placeholder="パスワード(6文字以上)">
+    <div class="row"><button class="btn" data-a="login">ログイン</button><button class="btn ghost" data-a="signup">はじめて(このパスワードで登録)</button></div></div>`;
+    $.innerHTML=h;return;
+  }else{
+    h+=`<div class="months">${[...Array(12)].map((_,i)=>`<button data-a="month" data-m="${i+1}" class="${S.month===i+1?"on":""}">${i+1}月${S.phase==="collect"&&mine(i+1)?"<i></i>":""}</button>`).join("")}</div>`;
+    h+=S.phase==="collect"?viewCollect():S.phase==="vote"?viewVote():viewResult();
+  }
+  h+=`<p class="sub">${esc(S.myName)} でログイン中 <button class="btn ghost" data-a="logout">ログアウト</button></p>`;
+  h+=`<details><summary>幹事用</summary><p>あなたのID: <code>${esc(S.uid)}</code></p><div class="row"><button class="btn ghost" data-a="phase" data-p="collect">① 募集中にする</button><button class="btn ghost" data-a="phase" data-p="vote">② 投票を開始</button><button class="btn red" data-a="phase" data-p="result">③ 結果を発表</button></div></details>`;
+  $.innerHTML=h;
+}
+
+function viewCollect(){
+  const m=S.month,me=mine(m),list=ofMonth(m),val=S.draft[m]??(me?me.catch:"");
+  return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。お前のキャッチコピーを見せてみよ</p>
+  <textarea id="cc" maxlength="60" data-m="${m}" placeholder="例: 深夜のコンビニで元上司と目が合った">${esc(val)}</textarea>
+  <div class="row"><button class="btn" data-a="save">${me?"この見出しで再提出する":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
+  <h2>${m}月の見出し(${list.length}本)</h2>
+  ${list.length?list.map(e=>`<div class="news ${e.uid===S.uid?"mine":""}">${e.uid===S.uid?'<span class="badge">自分</span>':""}${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ誰も出していません。一番乗りになろう。</p>'}
+  <p class="sub">全体で ${S.entries.length} 本 集まっています。</p>`;
+}
+
+function viewVote(){
+  const m=S.month,picks=myPicks(m),list=ofMonth(m);
+  return `<h2>${m}月: 面白そうな順に最大3本</h2><p class="sub">タップした順に 1位(3点)・2位(2点)・3位(1点)。もう一度タップで外せます。自分の見出しには入れられません。</p>
+  ${list.length?list.map(e=>{const i=picks.indexOf(e.id),own=e.uid===S.uid;
+    return `<button class="news ${i>=0?"pick":""} ${own?"mine":""}" data-a="pick" data-id="${e.id}" ${own?"disabled":""}>${i>=0?`<span class="badge">${i+1}位</span>`:""}${esc(e.catch)}${own?"<small>あなたの見出し</small>":""}</button>`}).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+}
+
 function viewResult(){
   const {votes,pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(votes[b.id]||0)-(votes[a.id]||0));
   const ppl=Object.entries(tot).sort((a,b)=>b[1]-a[1]),all=ppl.map(x=>x[1]),line=ppl.length>2?all[all.length-2]:-1;
