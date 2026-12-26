@@ -73,13 +73,15 @@ let unsubs=[];
 function listen(q,fn){unsubs.push(onSnapshot(q,s=>{fn(s);render()},e=>console.warn(e.code)))}
 function resub(){
   unsubs.forEach(u=>u());unsubs=[];
-  S.votes=[];
+  S.votes=[];S.entries=[];
   if(S.phase==="vote")listen(query(collection(db,"votes"),where("uid","==",S.uid)),s=>S.votes=s.docs.map(d=>d.data()));
   if(S.phase==="result"){
     listen(collection(db,"votes"),s=>S.votes=s.docs.map(d=>d.data()));
     listen(collection(db,"names"),s=>{S.names={};s.docs.forEach(d=>S.names[d.id]=d.data().name)});
   }
-  listen(collection(db,"entries"),s=>S.entries=s.docs.map(d=>({id:d.id,...d.data()})));
+  // 募集中は自分の投稿だけ読み込む
+  const entriesQ=S.phase==="collect"?query(collection(db,"entries"),where("uid","==",S.uid)):collection(db,"entries");
+  listen(entriesQ,s=>S.entries=s.docs.map(d=>({id:d.id,...d.data()})));
   listen(doc(db,"config","game"),s=>{
     const p=s.exists()?s.data().phase:"collect";
     if(p!==S.phase){S.phase=p;resub()}
@@ -141,9 +143,9 @@ function viewCollect(){
   return `<div class="box"><b>${m}月のキャッチコピー</b><p class="sub">1ヶ月に1本。お前のキャッチコピーを見せてみよ</p>
   <textarea id="cc" maxlength="60" data-m="${m}" placeholder="例: 深夜のコンビニで元上司と目が合った">${esc(val)}</textarea>
   <div class="row"><button class="btn" data-a="save">${me?"この見出しで再提出する":"この見出しで出す"}</button>${me?`<button class="btn ghost" data-a="del">取り下げる</button>`:""}</div></div>
-  <h2>${m}月の見出し(${list.length}本)</h2>
-  ${list.length?list.map(e=>`<div class="news ${e.uid===S.uid?"mine":""}">${e.uid===S.uid?'<span class="badge">自分</span>':""}${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ誰も出していません。一番乗りになろう。</p>'}
-  <p class="sub">全体で ${S.entries.length} 本 集まっています。</p>`;
+  <h2>${m}月の自分の見出し</h2>
+  ${list.length?list.map(e=>`<div class="news mine">${esc(e.catch)}</div>`).join(""):'<p class="sub">まだ出していません。</p>'}
+  <p class="sub">みんなの見出しは、投票が始まると見られます。</p>`;
 }
 
 function viewVote(){
