@@ -112,10 +112,7 @@ function tally(){
   S.votes.forEach(v=>(v.picks||[]).forEach((id,i)=>votes[id]=(votes[id]||0)+(PTS[i]||0)));
   S.votes.forEach(v=>{if((v.picks||[]).length)tot[v.uid]=0});
   Object.keys(S.names).forEach(u=>tot[u]=0);
-  for(let m=1;m<=12;m++){
-    const list=ofMonth(m),all=list.map(e=>votes[e.id]||0);
-    list.forEach(e=>{const v=votes[e.id]||0;pt[e.id]=v?(PTS[rankOf(v,all)-1]||0):0});
-  }
+  S.entries.forEach(e=>pt[e.id]=votes[e.id]||0);
   S.entries.forEach(e=>tot[e.uid]=(tot[e.uid]||0)+(pt[e.id]||0));
   return {votes,pt,tot};
 }
@@ -156,10 +153,10 @@ function viewVote(){
 }
 
 function viewResult(){
-  const {votes,pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(votes[b.id]||0)-(votes[a.id]||0));
+  const {pt,tot}=tally(),m=S.month,list=ofMonth(m).sort((a,b)=>(pt[b.id]||0)-(pt[a.id]||0));
   const ppl=Object.entries(tot).sort((a,b)=>b[1]-a[1]),all=ppl.map(x=>x[1]),line=ppl.length>2?all[all.length-2]:-1;
   return `<h2>年間ランキング</h2><div class="box">${ppl.map(([u,p],i)=>`<div class="rank"><span><b>${rankOf(p,all)}</b>${esc(S.names[u]||"???")}${p<=line?'<span class="lose">罰ゲーム</span>':""}</span><span class="pt">${p}点</span></div>`).join("")||"データなし"}</div>
-  <h2>${m}月の結果</h2>${list.length?list.map((e,i)=>`<div class="news ${pt[e.id]?"pick":""}"><span class="badge">+${pt[e.id]||0}点</span>${esc(e.catch)}<small>${esc(S.names[e.uid]||"???")} さん(得票 ${votes[e.id]||0})</small></div>`).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
+  <h2>${m}月の結果</h2>${list.length?list.map((e,i)=>`<div class="news ${pt[e.id]?"pick":""}"><span class="badge">+${pt[e.id]||0}点</span>${esc(e.catch)}<small>${esc(S.names[e.uid]||"???")} さん</small></div>`).join(""):'<p class="sub">この月の見出しはありません。</p>'}`;
 }
 
 document.addEventListener("input",e=>{if(e.target.id==="cc")S.draft[e.target.dataset.m]=e.target.value});
